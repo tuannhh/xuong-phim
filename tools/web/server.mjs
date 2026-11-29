@@ -3,8 +3,7 @@
 //   pnpm web            → http://localhost:4710
 // Phần cần sáng tác (kế hoạch, kịch bản, sửa theo góp ý) giao cho Claude Code chạy ngầm (`claude -p`, skill series — "Chế độ form").
 // Phần máy móc (voice → timing → trộn âm → render) chạy thẳng `tools/ep.mjs`, không cần Claude.
-// Nghe ở 127.0.0.1; mọi lệnh ghi yêu cầu header x-xuong để trang web khác không gọi lén được.
-// Bật "mở từ xa" thì nghe thêm trên IP Tailscale, yêu cầu từ đó phải đăng nhập (remote.mjs). Bot Telegram: telegram.mjs.
+// Nghe ở 127.0.0.1; mọi lệnh ghi yêu cầu header x-xuong để trang web khác không gọi lén được. Bot Telegram: telegram.mjs.
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -26,7 +25,6 @@ import * as output from '../output.mjs';
 import * as mat from './materials.mjs';
 import { createQueue } from './queue.mjs';
 import * as tg from './telegram.mjs';
-import * as remote from './remote.mjs';
 import * as posts from './post.mjs';
 import * as social from './social.mjs';
 
@@ -552,39 +550,14 @@ const sceneLines = (slug, n) => {
 };
 
 // ───────── HTTP
-// Đổi thiết lập máy (tự mở, truy cập từ xa, Telegram, Drive, thư mục phim) chỉ được làm khi ngồi tại máy
-const localOnly = (p, method) => /^\/api\/(autostart|remote|telegram)(\/|$)/.test(p) || (/^\/api\/social\/(app|connect|account)/.test(p) && method !== 'GET') || (p.startsWith('/api/drive') && method !== 'GET') || p === '/api/open-output' || (p === '/api/settings' && method !== 'GET');
 const handler = async (req, res) => {
   try {
     const url = new URL(req.url, `http://${req.headers.host}`);
     const p = decodeURIComponent(url.pathname);
     const host = String(req.headers.host ?? '').split(':')[0];
-    // yêu cầu từ máy khác (qua Tailscale): phải bật truy cập từ xa + đăng nhập. Docker: cổng chỉ publish ra 127.0.0.1 → coi như tại máy.
-    // "từ xa" = yêu cầu vào qua cổng nghe trên địa chỉ Tailscale (không phải 127.0.0.1); máy gửi cũng phải thuộc dải Tailscale
-    const far = !process.env.XUONG_DOCKER && !remote.isLoopback(req.socket.localAddress);
     const sameOrigin = () => { const origin = req.headers.origin; return req.headers['x-xuong'] === '1' && (!origin || new URL(origin).host === req.headers.host); };
-    if (far) {
-      if (!remote.enabled() || !remote.isTailnet(req.socket.remoteAddress)) return void req.socket.destroy();
-      if (!remote.validSession(req)) {
-        if (req.method === 'POST' && p === '/api/login') {
-          if (!sameOrigin()) return fail(res, 403, 'yêu cầu không hợp lệ');
-          try {
-            const s = remote.login((await readBody(req)).password, remote.isTailnet(req.socket.remoteAddress) ? req.socket.remoteAddress : '?');
-            res.setHeader('set-cookie', `${remote.COOKIE}=${s.token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${s.maxAge}`);
-            return send(res, 200, { ok: true });
-          } catch (e) { return fail(res, e.code ?? 401, e.message); }
-        }
-        if (req.method === 'GET' && !p.startsWith('/api/') && !p.startsWith('/files/')) return serveFile(req, res, path.join(WEB, 'login.html'));
-        return fail(res, 401, 'Cần đăng nhập lại.');
-      }
-      if (localOnly(p, req.method)) return fail(res, 403, 'Thiết lập này chỉ đổi được khi ngồi tại máy.');
-    } else if (!['localhost', '127.0.0.1'].includes(host)) return fail(res, 403, 'chỉ dùng tại máy');
+    if (!['localhost', '127.0.0.1'].includes(host)) return fail(res, 403, 'chỉ dùng tại máy');
     if (req.method !== 'GET' && !sameOrigin()) return fail(res, 403, 'yêu cầu không hợp lệ');
-    if (req.method === 'POST' && p === '/api/logout') {
-      remote.logout(remote.cookieOf(req));
-      res.setHeader('set-cookie', `${remote.COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`);
-      return send(res, 200, { ok: true });
-    }
     if (req.method === 'GET' && (p === '/' || p === '/index.html')) return serveFile(req, res, path.join(WEB, 'index.html'));
     if (req.method === 'GET' && p.startsWith('/files/')) {
       const [slug, ...rest] = p.slice(7).split('/');
@@ -598,7 +571,7 @@ const handler = async (req, res) => {
         themes: Object.entries(PRESETS).map(([id, t]) => ({ id, bg: t.bg, fg: t.fg, accent: t.accent, accent2: t.accent2, card: t.card })),
         voices: VIENEU, formats: Object.keys(FORMATS), claude: !!CLAUDE, root: ROOT, docker: !!process.env.XUONG_DOCKER, sourceModes: mat.MODES,
         hairs: HAIRS, kinds: KINDS, sets: Object.fromEntries(Object.entries(SETS).map(([k, v]) => [k, v.label])), mascots: MASCOTS, wmDefault: WM_DEFAULT,
-        moods: ['tension', 'lofi', 'upbeat', 'inspire', 'playful', 'calm'], remote: far,
+        moods: ['tension', 'lofi', 'upbeat', 'inspire', 'playful', 'calm'],
       });
     if (req.method === 'GET' && p === '/api/series') return send(res, 200, listSeries());
     if (req.method === 'POST' && p === '/api/suggest') {
@@ -658,23 +631,6 @@ const handler = async (req, res) => {
     }
     if (p === '/api/telegram/test' && req.method === 'POST') { try { return send(res, 200, await tg.sendTest()); } catch (e) { return fail(res, 400, e.message); } }
     if (p === '/api/telegram/unlink' && req.method === 'POST') return send(res, 200, tg.unlink());
-    // mở xưởng từ điện thoại / máy khác qua Tailscale (mật khẩu)
-    if (p === '/api/remote') {
-      const view = async () => ({ ...remote.status(PORT), firewall: IS_WIN ? autostart.firewallStatus() : null });
-      if (req.method === 'GET') return send(res, 200, await view());
-      if (req.method === 'PUT') {
-        const b = await readBody(req);
-        try {
-          if (b.password !== undefined) remote.setPassword(b.password);
-          if (b.on !== undefined) remote.setOn(b.on);
-          // Windows: mở tường lửa cho cổng này, chỉ từ dải Tailscale (một lần, Windows hỏi UAC)
-          if (b.on && IS_WIN && !remote.TEST && !autostart.firewallStatus().ok) await autostart.firewallEnable(PORT);
-        } catch (e) { return fail(res, e.code === 400 ? 400 : 500, e.message); }
-        syncListeners();
-        return send(res, 200, await view());
-      }
-    }
-    if (p === '/api/remote/logout-all' && req.method === 'POST') { remote.logoutAll(); return send(res, 200, remote.status(PORT)); }
     if (p === '/api/settings') {
       const view = () => ({ outputDir: output.displayPath(output.outputDir()), defaultOutputDir: output.defaultOutputDir(), locked: output.outputLocked(), canOpen: !process.env.XUONG_DOCKER && ['darwin', 'linux', 'win32'].includes(process.platform), docker: !!process.env.XUONG_DOCKER });
       if (req.method === 'GET') return send(res, 200, view());
@@ -923,20 +879,6 @@ const handler = async (req, res) => {
   }
 };
 const server = http.createServer(handler);
-// truy cập từ xa: nghe thêm trên từng địa chỉ Tailscale của máy (Tailscale có thể bật sau máy chủ → soát lại mỗi 30 giây)
-const extra = new Map();
-function syncListeners() {
-  if (process.env.XUONG_DOCKER) return;
-  const want = remote.enabled() ? remote.tailscaleIPs() : [];
-  for (const [ip, s] of extra) if (!want.includes(ip)) { s.close(); s.closeAllConnections?.(); extra.delete(ip); }
-  for (const ip of want) {
-    if (extra.has(ip)) continue;
-    const s = http.createServer(handler);
-    s.on('error', (e) => { console.log(`! Không mở được truy cập từ xa ${ip}:${PORT} — ${e.message}`); extra.delete(ip); });
-    s.listen(PORT, ip, () => console.log(`Truy cập từ xa (Tailscale): http://${ip}:${PORT}`));
-    extra.set(ip, s);
-  }
-}
 // mở máy chủ: chạy thẳng `node tools/web/server.mjs`, hoặc tools/boot.mjs gọi (chạy nền khi bật máy)
 export function main() {
   // cổng đã có Xưởng phim khác chạy (vd bản tự mở khi bật máy) → thoát êm, mã 0 (launchd/systemd không chạy lại vòng lặp)
@@ -947,8 +889,6 @@ export function main() {
     social.init({ seriesDir, notify: (ev) => { try { tg.socialEvent(ev, queueTitle({ slug: ev.post.slug, episode: ev.post.episode })); } catch {} },
       remind: (p, file, log) => tg.remindPost(p, file, queueTitle({ slug: p.slug, episode: p.episode }), log) });
     if (process.env.XUONG_BOOT) tg.bootNotice();
-    syncListeners();
-    setInterval(syncListeners, 30000);
   });
   let waiting = false;
   server.on('error', (e) => {

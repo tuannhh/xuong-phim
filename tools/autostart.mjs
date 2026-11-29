@@ -26,7 +26,7 @@ const LOG = process.platform === 'darwin' ? path.join(HOME, 'Library/Logs/xuong-
 const BOOT_LOG = path.join(path.dirname(LOG), 'xuong-phim-nen.log');
 const run = (cmd, args) => spawnSync(cmd, args, { encoding: 'utf8', windowsHide: true });
 const ps = (cmd) => run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd]);
-const TASK = 'Xuong phim', FW_RULE = 'Xuong phim (Tailscale)';
+const TASK = 'Xuong phim';
 const BOOT_CONF = path.join(CONF_DIR, 'chay-nen.json');
 const ADMIN_PS1 = path.join(ROOT, 'tools/windows/quan-tri.ps1');
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -94,15 +94,6 @@ export async function bootDisable() {
   fs.rmSync(BOOT_CONF, { force: true });
   return { ...status(), boot: bootStatus() };
 }
-export function firewallStatus() {
-  if (!IS_WIN) return { ok: true };
-  const prog = ps(`$r = Get-NetFirewallRule -DisplayName '${FW_RULE}' -ErrorAction SilentlyContinue | Select-Object -First 1; if ($r) { 'rule|' + [string]($r | Get-NetFirewallApplicationFilter).Program }`).stdout.trim();
-  const exists = prog.startsWith('rule|');
-  const program = exists ? prog.slice(5) : '';
-  return { exists, program, ok: exists && program.toLowerCase() === process.execPath.toLowerCase() };
-}
-export const firewallEnable = (port) => elevate('fw-on', { Node: process.execPath, Port: port });
-
 const serverAlive = () => run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `if (Get-NetTCPConnection -LocalPort ${process.env.PORT || 4710} -State Listen -ErrorAction SilentlyContinue) { 'yes' }`]).stdout.includes('yes');
 
 export function supported() {
