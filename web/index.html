@@ -118,8 +118,13 @@ input[type=color]{width:44px;height:38px;padding:2px;border:1px solid var(--line
 @media (max-width:700px){.steps{grid-template-columns:1fr}}
 .ep{display:grid;gap:14px}
 .ep .hd{display:flex;gap:14px;align-items:flex-start}
+.ep .tt{flex:1;min-width:0}@media (max-width:640px){.ep .hd{flex-wrap:wrap}.ep .tt{flex:1 1 calc(100% - 60px)}.ep .hd>.tags,.ep .hd>.pill{margin-left:54px}.ep .hd>.tags{justify-content:flex-start!important}}
 .ep .no{font-weight:800;font-size:26px;line-height:1;color:var(--mut);min-width:40px;font-variant-numeric:tabular-nums}
 .ep p{margin:0}.ep ol{margin:0;padding-left:20px}
+details.ep>summary{list-style:none;color:inherit;font-weight:inherit;font-size:inherit}details.ep>summary::-webkit-details-marker{display:none}
+details.ep:not([open]){padding-top:14px;padding-bottom:14px}details.ep:not([open]) .no{font-size:22px}details.ep:not([open]) h3{font-size:16px}
+details.ep>summary .hd{align-items:center}details.ep>summary .tg{color:var(--mut);font-size:14px;transition:transform .15s;margin-left:2px}details.ep[open]>summary .tg{transform:rotate(90deg)}
+details.ep:not([open]):hover{border-color:var(--navy2)}
 .ep .k{display:inline-block;font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin-right:8px}
 .board{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px}
 .board img{height:230px;border-radius:9px;border:1px solid var(--line);cursor:zoom-in;flex:none;background:#000}
@@ -1443,6 +1448,7 @@ const matCard = (b, M) => {
 };
 
 // ───────── trang một series
+const OPEN_EP = new Map(); // slug → số tập đã có phim đang mở (các tập khác thu gọn)
 const openSeries = async (slug, keepScroll) => {
   VIEW = 'series';
   const y = window.scrollY;
@@ -1526,7 +1532,27 @@ const openSeries = async (slug, keepScroll) => {
             renderBtn(slug, e, 'Dựng lại', ''), voiceFixBtn(slug, e)),
           postBox(slug, e), socialBox(slug, e), exportRow(e), driveRow(e), links, linesEditor(e, base), fix)),
       board && h('details', {}, h('summary', {}, `Storyboard (${e.board.length} cảnh)`), board)];
-    return h('div', { class: 'card ep', id: e.id }, h('div', { class: 'hd' }, h('div', { class: 'no' }, String(e.number).padStart(2, '0')), h('div', { style: { flex: 1 } }, h('h3', {}, e.title || `Tập ${e.number}`), h('div', { class: 'mut small' }, [e.duration ? `khoảng ${e.duration} giây` : '', e.batch ? `tập thêm · đợt ${batchNo(e.batch)}` : ''].filter(Boolean).join(' · '))), h('span', { class: `pill ${chip[0]}` }, chip[1])), body);
+    const sub = [e.duration ? `khoảng ${e.duration} giây` : '', e.batch ? `tập thêm · đợt ${batchNo(e.batch)}` : ''].filter(Boolean).join(' · ');
+    if (state !== 'phim') return h('div', { class: 'card ep', id: e.id }, h('div', { class: 'hd' }, h('div', { class: 'no' }, String(e.number).padStart(2, '0')), h('div', { class: 'tt' }, h('h3', {}, e.title || `Tập ${e.number}`), h('div', { class: 'mut small' }, sub)), h('span', { class: `pill ${chip[0]}` }, chip[1])), body);
+    // Tập đã có phim: thu gọn thành một dòng (người dùng 30/11/2026 — nhiều tập phải cuộn rất dài). Bấm mới hiện phim + nội dung;
+    // mở tập này thì đóng tập khác; tập đang mở được nhớ khi trang vẽ lại (dựng xong, đổi trạng thái…).
+    const sc = (e.social ?? []), waiting = sc.filter((p) => ['queued', 'scheduled', 'posting'].includes(p.status)).length, posted = sc.filter((p) => p.status === 'done').length; // đếm như khung "Đăng lên mạng xã hội"
+    const extra = [e.stale ? h('span', { class: 'pill run', title: staleWhy(e) }, 'cần dựng lại') : null, waiting ? h('span', { class: 'pill info' }, `${waiting} bài chờ đăng`) : posted ? h('span', { class: 'pill ok' }, `đã đăng ${posted} kênh`) : null];
+    const det = h('details', { class: 'card ep', id: e.id, open: OPEN_EP.get(slug) === e.number },
+      h('summary', {}, h('div', { class: 'hd' }, h('div', { class: 'no' }, String(e.number).padStart(2, '0')), h('div', { class: 'tt' }, h('h3', {}, e.title || `Tập ${e.number}`), h('div', { class: 'mut small' }, sub)),
+        h('div', { class: 'row tags', style: { gap: '6px', justifyContent: 'flex-end' } }, ...extra.filter(Boolean), h('span', { class: `pill ${chip[0]}` }, chip[1]), h('span', { class: 'tg', 'aria-hidden': 'true' }, '▶')))),
+      h('div', { class: 'grid', style: { gap: '14px' } }, body));
+    det.addEventListener('toggle', () => {
+      if (det.open) {
+        OPEN_EP.set(slug, e.number);
+        for (const o of document.querySelectorAll('details.ep[open]')) if (o !== det) o.open = false;
+        setTimeout(() => det.getBoundingClientRect().top < 70 && det.scrollIntoView({ block: 'start', behavior: 'smooth' }), 30);
+      } else {
+        if (OPEN_EP.get(slug) === e.number) OPEN_EP.delete(slug);
+        det.querySelectorAll('video').forEach((v) => v.pause());
+      }
+    });
+    return det;
   };
 
   const planKey = `${slug}:plan:`, planFb = fbBox(planKey, nPlan ? 'Góp ý cho kế hoạch: thêm/bớt tập, đổi góc nhìn, đổi thứ tự…' : 'Lưu ý thêm cho lần lập kế hoạch (không bắt buộc)');
