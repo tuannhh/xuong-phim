@@ -2,7 +2,9 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tools\tts-vi\install.ps1
 # Việc làm: tải VieNeu-TTS (bản ghim) -> `uv sync` -> tạo config.env từ mẫu (nếu chưa có) -> tạo tts-vi.cmd để gõ tay (không bắt buộc:
 # xưởng tự tìm python của VieNeu theo VIENEU_DIR trong config.env).
-# Biến: VIENEU_DIR (mặc định: thư mục VieNeu-TTS nằm cạnh thư mục xưởng), VIENEU_REF (mặc định 6566468 = release 3.8.5).
+# Biến: VIENEU_DIR (mặc định: thư mục trong config.env nếu đã cài, không thì VieNeu-TTS nằm cạnh thư mục xưởng; setup.ps1 hỏi
+#        người dùng rồi truyền vào), VIENEU_REF (mặc định 6566468 = release 3.8.5).
+# Model giọng (Hugging Face) lưu ở <VIENEU_DIR>/hf-cache (HF_HOME trong config.env) — cùng chỗ người dùng chọn, không dồn vào ổ hệ thống.
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $HERE = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -32,11 +34,21 @@ try { & uv sync; if ($LASTEXITCODE -ne 0) { throw 'uv sync lỗi' } } finally { 
 
 $cfg = Join-Path $HERE 'config.env'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
+$fwd = ($dir -replace '\\', '/').TrimEnd('/')
 if (-not (Test-Path $cfg)) {
   $text = [IO.File]::ReadAllText((Join-Path $HERE 'config.example.env'), $utf8)
-  $text = $text -replace '(?m)^VIENEU_DIR=.*', ('VIENEU_DIR=' + ($dir -replace '\\', '/'))
+  $text = $text -replace '(?m)^VIENEU_DIR=.*', ('VIENEU_DIR=' + $fwd) -replace '(?m)^HF_HOME=.*', ('HF_HOME=' + $fwd + '/hf-cache')
   [IO.File]::WriteAllText($cfg, $text, $utf8)
   Write-Host "-> Tạo $cfg (chưa có khoá Gemini - chỉ dùng VieNeu)"
+} else {
+  # đã có config.env (giữ nguyên khoá Gemini…) nhưng người dùng vừa chọn thư mục VieNeu khác -> chỉ sửa dòng VIENEU_DIR
+  $text = [IO.File]::ReadAllText($cfg, $utf8)
+  $m = [regex]::Match($text, '(?m)^VIENEU_DIR=([^\r\n]*)')
+  if (-not $m.Success -or (($m.Groups[1].Value.Trim() -replace '\\', '/').TrimEnd('/') -ne $fwd)) {
+    $text = if ($m.Success) { $text.Remove($m.Index, $m.Length).Insert($m.Index, 'VIENEU_DIR=' + $fwd) } else { "VIENEU_DIR=$fwd`n" + $text }
+    [IO.File]::WriteAllText($cfg, $text, $utf8)
+    Write-Host "-> config.env: VIENEU_DIR=$fwd"
+  }
 }
 
 $py = Join-Path $dir '.venv\Scripts\python.exe'

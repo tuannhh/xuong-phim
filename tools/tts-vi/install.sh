@@ -3,10 +3,19 @@
 #   bash tools/tts-vi/install.sh
 # Việc làm: tải VieNeu-TTS (bản ghim) → `uv sync` → tạo config.env từ mẫu (nếu chưa có) → tạo lệnh ~/.local/bin/tts-vi.
 # Không đụng tới khoá: muốn có Gemini dự phòng thì tự điền đường dẫn file khoá vào config.env.
+# Biến: VIENEU_DIR (mặc định: thư mục trong config.env nếu đã cài, không thì VieNeu-TTS nằm cạnh thư mục xưởng; setup.sh hỏi
+#       người dùng rồi truyền vào), VIENEU_REF, TTS_BIN_DIR. Model giọng (Hugging Face) lưu ở <VIENEU_DIR>/hf-cache (HF_HOME trong config.env).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-VIENEU_DIR="${VIENEU_DIR:-$HOME/VieNeu-TTS}"
+ROOT="$(cd "$HERE/../.." && pwd)"
+cfgdir() { local d; d="$(sed -n 's/^VIENEU_DIR=//p' "$HERE/config.env" 2>/dev/null | head -1)"; case "$d" in "~"*) d="$HOME${d:1}";; esac; printf '%s' "${d%/}"; }
+if [ -z "${VIENEU_DIR:-}" ] && [ -f "$HERE/config.env" ]; then
+  # đã cài từ trước → dùng lại đúng thư mục VieNeu trong config.env, không tải bản thứ hai
+  d="$(cfgdir)"; [ -n "$d" ] && [ -d "$d" ] && VIENEU_DIR="$d"
+fi
+VIENEU_DIR="${VIENEU_DIR:-$(dirname "$ROOT")/VieNeu-TTS}"
+VIENEU_DIR="${VIENEU_DIR%/}"
 VIENEU_REF="${VIENEU_REF:-6566468}" # release 3.8.5 — bản đã kiểm chứng với xưởng
 BIN="${TTS_BIN_DIR:-$HOME/.local/bin}"
 
@@ -23,8 +32,15 @@ echo "→ Cài môi trường Python của VieNeu (uv sync)"
 (cd "$VIENEU_DIR" && uv sync)
 
 if [ ! -f "$HERE/config.env" ]; then
-  sed "s|^VIENEU_DIR=.*|VIENEU_DIR=$VIENEU_DIR|" "$HERE/config.example.env" > "$HERE/config.env"
+  sed -e "s|^VIENEU_DIR=.*|VIENEU_DIR=$VIENEU_DIR|" -e "s|^HF_HOME=.*|HF_HOME=$VIENEU_DIR/hf-cache|" "$HERE/config.example.env" > "$HERE/config.env"
   echo "→ Tạo $HERE/config.env (chưa có khoá Gemini — chỉ dùng VieNeu)"
+elif [ "$(cfgdir)" != "$VIENEU_DIR" ]; then
+  # đã có config.env (giữ nguyên khoá Gemini…) nhưng người dùng vừa chọn thư mục VieNeu khác → chỉ sửa dòng VIENEU_DIR
+  tmp="$(mktemp)"
+  if grep -q '^VIENEU_DIR=' "$HERE/config.env"; then sed "s|^VIENEU_DIR=.*|VIENEU_DIR=$VIENEU_DIR|" "$HERE/config.env" > "$tmp"
+  else { printf 'VIENEU_DIR=%s\n' "$VIENEU_DIR"; cat "$HERE/config.env"; } > "$tmp"; fi
+  cat "$tmp" > "$HERE/config.env"; rm -f "$tmp"
+  echo "→ config.env: VIENEU_DIR=$VIENEU_DIR"
 fi
 
 mkdir -p "$BIN"

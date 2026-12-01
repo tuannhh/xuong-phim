@@ -26,7 +26,8 @@ Tri thức dự án theo quy chuẩn MISA Backend: `memory-bank/` (đọc `memor
 bash start.sh                                # mở xưởng: lần đầu chọn chạy thẳng (khuyên dùng) hay Docker, lần sau tự nhớ (--chon để đổi)
 pnpm web                                     # trang web Xưởng phim http://localhost:4710 — form đề bài + 3 bước duyệt
 docker compose up -d --build                 # hoặc Docker (sửa .env từ .env.example) — chậm hơn chạy thẳng trên Mac (giọng ~8×, vẽ ~1,8×); máy gốc đã chuyển về chạy thẳng
-bash setup.sh                                # cài lần đầu / máy mới: tự cài mọi phần mềm + thư viện còn thiếu
+curl -fsSL https://raw.githubusercontent.com/tuannhh/xuong-phim/main/install.sh | bash   # cài một dòng trên máy mới (Windows: irm …/install.ps1 | iex): tự clone + setup
+bash setup.sh                                # cài lần đầu / máy mới: hỏi thư mục phim / VieNeu / tự mở, rồi tự cài mọi phần mềm + thư viện còn thiếu
 setup.cmd / start.cmd                        # Windows (không cần WSL): cài / mở xưởng — gọi setup.ps1 / start.ps1
 pnpm doctor                                  # kiểm tra máy đã cài đủ chưa
 node tools/autostart.mjs on|off|status|restart   # tự mở xưởng khi đăng nhập máy (LaunchAgent / systemd user); restart sau khi sửa mã máy chủ (chặn khi có việc đang chạy)

@@ -41,6 +41,10 @@ def load_config():
     for k in list(cfg):  # biến môi trường ghi đè config
         if os.environ.get(k):
             cfg[k] = os.environ[k]
+    # chỗ lưu model Hugging Face của VieNeu (bộ cài đặt điền <VIENEU_DIR>/hf-cache, theo thư mục người dùng chọn);
+    # phải đặt trước khi import vieneu (nạp lười trong VieNeu._load)
+    if cfg.get("HF_HOME", "").strip() and not os.environ.get("HF_HOME"):
+        os.environ["HF_HOME"] = os.path.expanduser(cfg["HF_HOME"].strip())
     return cfg
 
 

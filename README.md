@@ -4,7 +4,30 @@ Sản xuất series phim ngắn (TikTok/Reels/Shorts) bằng Claude Code: ý tư
 
 ## Cài trên máy mới
 
-**Cách khuyên dùng: cài thẳng lên máy** (nhanh hơn Docker — xem bảng dưới).
+**Nhanh nhất: một lệnh.** Lệnh này tự tải mã nguồn từ GitHub rồi cài mọi phần mềm và thư viện còn thiếu, kể cả giọng đọc VieNeu.
+
+Windows 10/11 — dán vào PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/tuannhh/xuong-phim/main/install.ps1 | iex"
+```
+
+macOS / Linux / WSL — dán vào Terminal:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/tuannhh/xuong-phim/main/install.sh | bash
+```
+
+Bộ cài không cố định ổ đĩa nào mà hỏi người dùng. Bấm Enter để giữ mặc định; chạy lại thì mặc định là lựa chọn lần trước.
+
+1. **Thư mục đặt xưởng** (mã nguồn và các series). Mặc định `~/Xuong-phim`; nên chọn ổ còn nhiều chỗ trống.
+2. **Thư mục lưu phim thành phẩm**. Mặc định `Xưởng phim - Thành phẩm` nằm cạnh thư mục xưởng; đổi lại được ở trang Thiết lập.
+3. **Thư mục cài giọng đọc VieNeu**, cần khoảng 6 GB cho môi trường Python và model giọng (model nằm trong `<VieNeu>/hf-cache`). Mặc định `VieNeu-TTS` cạnh thư mục xưởng.
+4. Có **tự mở xưởng khi đăng nhập máy** hay không.
+
+Ổ nào còn dưới 10 GB trống thì bộ cài cảnh báo. Trên Windows, bộ cài tạo thêm lối tắt **Xưởng phim** trên màn hình. Muốn cài không hỏi gì (máy chủ, kịch bản tự động): đặt `XUONG_YES=1` cùng các biến `XUONG_DIR`, `XUONG_PHIM_DIR`, `VIENEU_DIR` và `XUONG_AUTOSTART=1|0`.
+
+**Hoặc tự clone rồi chạy bộ cài.** Cách này hỏi các câu 2–4 ở trên. Cài thẳng lên máy nhanh hơn Docker (xem bảng dưới).
 
 | Máy | Cách cài |
 |---|---|
@@ -38,7 +61,7 @@ cd xuong-phim
 .\start.cmd      # mở trang http://localhost:4710 (lần đầu hỏi chạy thẳng hay Docker; --chon để đổi)
 ```
 
-Cả hai bấm đúp được. Cần Windows 10 21H1+/11 có `winget` (App Installer). `setup.cmd` chạy lại bao nhiêu lần cũng được. Nên để repo ở ổ nhanh (SSD) và ngoài thư mục bị đồng bộ/diệt virus quét liên tục. Giọng VieNeu cài vào thư mục `VieNeu-TTS` nằm cạnh thư mục xưởng (đổi bằng biến `VIENEU_DIR`; đã có `tools\tts-vi\config.env` thì dùng lại đúng thư mục đó). Bật "Tự mở khi đăng nhập máy" ở trang Thiết lập hoạt động trên Windows (tệp `.vbs` trong thư mục Startup).
+Cả hai bấm đúp được. Cần Windows 10 21H1+/11 có `winget` (App Installer). `setup.cmd` chạy lại bao nhiêu lần cũng được. Nên để repo ở ổ nhanh (SSD) và ngoài thư mục bị đồng bộ/diệt virus quét liên tục. Giọng VieNeu cài vào thư mục người dùng chọn lúc cài: mặc định `VieNeu-TTS` cạnh thư mục xưởng, hoặc biến `VIENEU_DIR`. Nếu đã có `tools\tts-vi\config.env` thì mặc định là thư mục ghi trong file đó. Bật "Tự mở khi đăng nhập máy" ở trang Thiết lập hoạt động trên Windows (tệp `.vbs` trong thư mục Startup).
 
 Nếu Chrome headless báo thiếu `chrome-headless-shell.exe`: phần mềm diệt virus đã xoá nó — thêm `node_modules\.remotion` vào danh sách loại trừ rồi chạy lại `setup.cmd`.
 

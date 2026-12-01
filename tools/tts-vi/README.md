@@ -29,8 +29,8 @@ Trung: Quang Sơn, Ngọc Trân. Nam: Thùy Dung (nữ, tin tức), Thái Sơn, 
 |---|---|
 | `tools/tts-vi/tts_vi.py` | mã nguồn |
 | `tools/tts-vi/config.env` | cấu hình (không commit) — chép từ `config.example.env`: giọng mặc định, thứ tự engine, đường dẫn file khoá Gemini, model |
-| `tools/tts-vi/install.sh` | cài trên máy mới: tải VieNeu-TTS bản ghim, `uv sync`, tạo `config.env`, tạo lệnh `~/.local/bin/tts-vi` |
-| `~/VieNeu-TTS` | repo VieNeu (`.venv` do `uv sync` tạo, model ở `~/.cache/huggingface`) |
+| `tools/tts-vi/install.sh` / `install.ps1` | cài trên máy mới (setup gọi, thư mục do người dùng chọn qua `VIENEU_DIR`): tải VieNeu-TTS bản ghim, `uv sync`, tạo `config.env`, tạo lệnh `~/.local/bin/tts-vi` |
+| `<VIENEU_DIR>` (mặc định `VieNeu-TTS` cạnh thư mục xưởng) | repo VieNeu (`.venv` do `uv sync` tạo); model ở `<VIENEU_DIR>/hf-cache` (`HF_HOME` trong `config.env`; máy cài trước 01/12/2026 không có dòng này → `~/.cache/huggingface`) |
 
 Khoá Gemini không bao giờ chép vào repo — `config.env` chỉ trỏ tới file khoá có sẵn trên máy (hoặc đặt biến `GEMINI_API_KEY`).
 

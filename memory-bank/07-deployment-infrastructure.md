@@ -10,15 +10,50 @@
 
 ## Cài trên máy mới
 
+Lệnh cài một dòng (2026-12-01):
+
+- Windows: `powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/tuannhh/xuong-phim/main/install.ps1 | iex"`
+- mac/Linux: `curl -fsSL https://raw.githubusercontent.com/tuannhh/xuong-phim/main/install.sh | bash`
+
+Lệnh này làm lần lượt:
+
+1. Hỏi thư mục đặt xưởng: biến `XUONG_DIR`, mặc định `~/Xuong-phim`.
+2. Cài git nếu thiếu: Windows dùng winget; mac chạy `xcode-select --install` rồi bảo người dùng chạy lại; Linux dùng apt.
+3. Tải mã nguồn bằng `git clone` (biến `XUONG_REPO`). Thư mục đã là repo thì `git pull --ff-only`. Thư mục đã có file lạ thì dừng.
+4. Ghi `.xuong-mode=thang`.
+5. Chạy `setup.ps1` / `setup.sh`.
+6. Windows: tạo lối tắt "Xưởng phim.lnk" trên màn hình, trỏ tới `start.cmd`. Biến `XUONG_SHORTCUT=0` để bỏ bước này.
+
+Hai ràng buộc khi sửa hai file bootstrap:
+
+- `install.ps1` gói trong `& { }`, báo lỗi bằng `throw` và không dùng `exit`, để không đóng cửa sổ PowerShell.
+- `install.ps1` **không được có BOM**: `irm` giữ BOM và `iex` báo lỗi cú pháp ở dòng đầu. Vì vậy file này chỉ dùng qua `irm | iex`; khi đã clone thì chạy `setup.cmd`.
+- `install.sh` đặt toàn bộ code trong `main()` gọi ở dòng cuối. Câu hỏi đọc từ `/dev/tty`, vì stdin là nội dung script.
+
+Bước đầu của `setup.ps1` / `setup.sh` là **chọn thư mục**. Người dùng tự đặt, không cố định ổ nào; Enter giữ mặc định. Hỏi ba điều:
+
+- **Thư mục phim:** `XUONG_PHIM_DIR`, nếu không có thì `outputDir` trong settings.json, nếu không có thì `<cạnh thư mục xưởng>/Xưởng phim - Thành phẩm`. Giá trị được ghi bằng `setOutputDir` của `tools/output.mjs` ngay sau khi có Node.
+- **Thư mục VieNeu:** `VIENEU_DIR`, nếu không có thì `VIENEU_DIR` trong config.env, nếu không có thì `<cạnh xưởng>/VieNeu-TTS`. Giá trị được truyền cho `tools/tts-vi/install.*` qua biến `VIENEU_DIR`.
+- **Tự mở khi đăng nhập:** `XUONG_AUTOSTART=1|0`. Chọn có thì cuối bộ cài chạy `node tools/autostart.mjs on`.
+
+Bộ cài không hỏi khi `XUONG_YES=1` hoặc khi không có bàn phím. Ổ nào còn dưới 10 GB trống thì cảnh báo.
+
+Cách `tools/tts-vi/install.*` xử lý `config.env`:
+
+- Khi tạo mới, ghi thêm `HF_HOME=<VIENEU_DIR>/hf-cache`, để model Hugging Face nằm cùng chỗ người dùng chọn thay vì `~/.cache` trên ổ hệ thống. `tts_vi.py load_config` đặt `os.environ["HF_HOME"]` trước khi nạp vieneu.
+- Khi `config.env` đã có mà người dùng chọn thư mục khác, chỉ sửa dòng `VIENEU_DIR` và giữ nguyên khoá Gemini. Các máy cài trước đó không có `HF_HOME`, nên vẫn dùng `~/.cache/huggingface` như cũ.
+
+Cài thủ công:
+
 ```bash
-git clone https://github.com/tuannhh/xuong-phim.git ~/social-series-studio
-cd ~/social-series-studio && bash setup.sh
+git clone https://github.com/tuannhh/xuong-phim.git ~/Xuong-phim
+cd ~/Xuong-phim && bash setup.sh
 ```
 
 `setup.sh` chạy lại bao nhiêu lần cũng được (bước nào có rồi thì bỏ qua):
 1. macOS: Homebrew (thiếu thì chạy bộ cài chính thức — **hỏi mật khẩu máy**, nên người dùng phải tự chạy trong Terminal nếu Claude không chạy được) → `brew install` git, node, pnpm, uv, ffmpeg còn thiếu (Node < 20 cũng cài lại). Linux: apt cho git/ffmpeg/curl, uv qua script chính thức, Node phải có sẵn.
 2. `pnpm install --frozen-lockfile` → `node tools/sync-fonts.mjs` → `uv sync` → kho SFX (nếu chưa có) → `pnpm exec remotion browser ensure` (Chrome headless ~85 MB).
-3. `bash tools/tts-vi/install.sh`: clone VieNeu-TTS về `~/VieNeu-TTS` (ghim 6566468 = 3.8.5), `uv sync`, tạo `tools/tts-vi/config.env` từ mẫu, tạo lệnh `~/.local/bin/tts-vi`, chạy thử (lần đầu tải model Hugging Face). Biến: `VIENEU_DIR`, `VIENEU_REF`, `TTS_BIN_DIR`.
+3. `bash tools/tts-vi/install.sh`: clone VieNeu-TTS về thư mục đã chọn (mặc định `<cạnh xưởng>/VieNeu-TTS`; ghim 6566468 = 3.8.5), `uv sync`, tạo `tools/tts-vi/config.env` từ mẫu, tạo lệnh `~/.local/bin/tts-vi`, chạy thử (lần đầu tải model Hugging Face). Biến: `VIENEU_DIR`, `VIENEU_REF`, `TTS_BIN_DIR`.
 4. Gắn skill: `~/.claude/skills/series` → `<repo>/skill` (không ghi đè nếu đó là thư mục thật).
 5. Claude Code CLI: có rồi thì bỏ qua, chưa có thì `npm install -g @anthropic-ai/claude-code`. Đăng nhập (`claude` → `/login`) người dùng tự làm.
 6. `node tools/doctor.mjs` in bảng kiểm tra.
